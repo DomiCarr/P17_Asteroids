@@ -1,0 +1,672 @@
+================================================================================
+EXPORT STRUCTURE & CODE APP
+Generated: 2026-04-03 18:12:55
+Project root: /Users/carrasd/Develp/Perso/P17/asteroids
+================================================================================
+
+SECTION 1 — PROJECT STRUCTURE
+--------------------------------------------------------------------------------
+Listing all files and folders
+
+.gitignore
+README.md
+index.html
+public
+src
+    src/assets
+        src/assets/hero.png
+    src/config.ts
+    src/display
+        src/display/Renderer.ts
+        src/display/animations
+    src/engine
+        src/engine/Asteroid.ts
+        src/engine/Bullet.ts
+        src/engine/CollisionSystem.ts
+        src/engine/Ship.ts
+        src/engine/Vector2D.ts
+    src/input
+        src/input/Keyboard.ts
+    src/main.ts
+    src/style.css
+tsconfig.json
+
+END SECTION 1
+
+SECTION 2 — CONCATENATED FILES
+--------------------------------------------------------------------------------
+
+===============================================================================
+FILE: ./.gitignore
+------------------------------------------------------------------------------
+META: 253 bytes | modified: 2026-04-03 17:24:58
+===============================================================================
+
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+dist-ssr
+*.local
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+
+
+===============================================================================
+FILE: ./README.md
+------------------------------------------------------------------------------
+META: 16 bytes | modified: 2026-04-03 17:31:24
+===============================================================================
+
+# P17_Asteroids
+
+
+
+===============================================================================
+FILE: ./index.html
+------------------------------------------------------------------------------
+META: 291 bytes | modified: 2026-04-03 18:02:01
+===============================================================================
+
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Asteroids</title>
+</head>
+
+<body>
+  <canvas id="gameCanvas"></canvas>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+
+</html>
+
+
+===============================================================================
+FILE: ./src/config.ts
+------------------------------------------------------------------------------
+META: 651 bytes | modified: 2026-04-03 17:34:52
+===============================================================================
+
+// src/config.ts
+//
+/**
+ * Global game constants
+ */
+export const CONFIG = {
+    SCREEN_WIDTH: 1024,
+    SCREEN_HEIGHT: 768,
+    LINE_WIDTH: 2,
+    COLOR_WHITE: '#FFFFFF',
+    COLOR_BLACK: '#000000',
+
+    // Physics
+    ROTATION_SPEED: 0.1,
+    THRUST_POWER: 0.15,
+    BULLET_SPEED: 7,
+    BULLET_LIFE: 60, // frames
+
+    // Gameplay
+    INITIAL_LIVES: 3,
+    RESPAWN_DELAY: 1000, // ms
+
+    // Asteroids
+    ASTEROID_SPEED_BASE: 1,
+    ASTEROID_SIZES: {
+        BIG: { radius: 50, fragments: 2, nextType: 'MEDIUM' },
+        MEDIUM: { radius: 25, fragments: 3, nextType: 'SMALL' },
+        SMALL: { radius: 12, fragments: 0, nextType: null }
+    }
+};
+
+
+===============================================================================
+FILE: ./src/display/Renderer.ts
+------------------------------------------------------------------------------
+META: 2422 bytes | modified: 2026-04-03 17:41:39
+===============================================================================
+
+//src/display/Renderer.ts
+
+import { CONFIG } from '../config';
+import { Ship } from '../engine/Ship';
+import { Asteroid } from '../engine/Asteroid';
+import { Bullet } from '../engine/Bullet';
+
+export class Renderer {
+    private ctx: CanvasRenderingContext2D;
+
+    constructor(ctx: CanvasRenderingContext2D) {
+        this.ctx = ctx;
+        this.ctx.strokeStyle = CONFIG.COLOR_WHITE;
+        this.ctx.lineWidth = CONFIG.LINE_WIDTH;
+    }
+
+    clear(): void {
+        this.ctx.fillStyle = CONFIG.COLOR_BLACK;
+        this.ctx.fillRect(0, 0, CONFIG.SCREEN_WIDTH, CONFIG.SCREEN_HEIGHT);
+    }
+
+    drawShip(ship: Ship): void {
+        this.ctx.save();
+        this.ctx.translate(ship.pos.x, ship.pos.y);
+        this.ctx.rotate(ship.angle);
+        this.ctx.beginPath();
+        this.ctx.moveTo(ship.radius, 0);
+        this.ctx.lineTo(-ship.radius, ship.radius / 1.5);
+        this.ctx.lineTo(-ship.radius, -ship.radius / 1.5);
+        this.ctx.closePath();
+        this.ctx.stroke();
+
+        if (ship.isThrusting) {
+            this.ctx.beginPath();
+            this.ctx.moveTo(-ship.radius, 0);
+            this.ctx.lineTo(-ship.radius - 10, 0);
+            this.ctx.stroke();
+        }
+        this.ctx.restore();
+    }
+
+    drawAsteroid(asteroid: Asteroid): void {
+        this.ctx.save();
+        this.ctx.translate(asteroid.pos.x, asteroid.pos.y);
+        this.ctx.beginPath();
+        this.ctx.moveTo(asteroid.vertices[0].x, asteroid.vertices[0].y);
+        for (let i = 1; i < asteroid.vertices.length; i++) {
+            this.ctx.lineTo(asteroid.vertices[i].x, asteroid.vertices[i].y);
+        }
+        this.ctx.closePath();
+        this.ctx.stroke();
+        this.ctx.restore();
+    }
+
+    drawBullet(bullet: Bullet): void {
+        this.ctx.fillStyle = CONFIG.COLOR_WHITE;
+        this.ctx.beginPath();
+        this.ctx.arc(bullet.pos.x, bullet.pos.y, bullet.radius, 0, Math.PI * 2);
+        this.ctx.fill();
+    }
+
+    drawHUD(score: number, lives: number, gameOver: boolean): void {
+        this.ctx.fillStyle = CONFIG.COLOR_WHITE;
+        this.ctx.font = '20px monospace';
+        this.ctx.fillText(`SCORE: ${score}`, 20, 30);
+        this.ctx.fillText(`LIVES: ${lives}`, 20, 60);
+
+        if (gameOver) {
+            this.ctx.font = '40px monospace';
+            this.ctx.textAlign = 'center';
+            this.ctx.fillText('GAME OVER', CONFIG.SCREEN_WIDTH / 2, CONFIG.SCREEN_HEIGHT / 2);
+        }
+    }
+}
+
+
+===============================================================================
+FILE: ./src/engine/Asteroid.ts
+------------------------------------------------------------------------------
+META: 1312 bytes | modified: 2026-04-03 17:38:07
+===============================================================================
+
+// src/engine/Asteroid.ts
+
+import { Vector2D } from './Vector2D';
+import { CONFIG } from '../config';
+
+export type AsteroidType = 'BIG' | 'MEDIUM' | 'SMALL';
+
+export class Asteroid {
+    public pos: Vector2D;
+    public vel: Vector2D;
+    public radius: number;
+    public type: AsteroidType;
+    public vertices: Vector2D[] = [];
+
+    constructor(pos: Vector2D, type: AsteroidType, velocity?: Vector2D) {
+        this.pos = pos.copy();
+        this.type = type;
+        this.radius = CONFIG.ASTEROID_SIZES[type].radius;
+
+        if (velocity) {
+            this.vel = velocity.copy();
+        } else {
+            const angle = Math.random() * Math.PI * 2;
+            this.vel = Vector2D.fromAngle(angle, CONFIG.ASTEROID_SPEED_BASE);
+        }
+
+        this.generateShape();
+    }
+
+    private generateShape(): void {
+        const points = 8; // Octagon
+        for (let i = 0; i < points; i++) {
+            const angle = (i / points) * Math.PI * 2;
+            // Slight random offset to avoid perfect octagons
+            const r = this.radius * (0.8 + Math.random() * 0.4);
+            this.vertices.push(new Vector2D(Math.cos(angle) * r, Math.sin(angle) * r));
+        }
+    }
+
+    update(): void {
+        this.pos.add(this.vel);
+        this.pos.wrap(CONFIG.SCREEN_WIDTH, CONFIG.SCREEN_HEIGHT);
+    }
+}
+
+
+===============================================================================
+FILE: ./src/engine/Bullet.ts
+------------------------------------------------------------------------------
+META: 619 bytes | modified: 2026-04-03 17:37:23
+===============================================================================
+
+// src/engine/Bullet.ts
+
+import { Vector2D } from './Vector2D';
+import { CONFIG } from '../config';
+
+export class Bullet {
+    public pos: Vector2D;
+    public vel: Vector2D;
+    public life: number = CONFIG.BULLET_LIFE;
+    public radius: number = 2;
+
+    constructor(pos: Vector2D, angle: number) {
+        this.pos = pos.copy();
+        this.vel = Vector2D.fromAngle(angle, CONFIG.BULLET_SPEED);
+    }
+
+    update(): void {
+        this.pos.add(this.vel);
+        this.pos.wrap(CONFIG.SCREEN_WIDTH, CONFIG.SCREEN_HEIGHT);
+        this.life--;
+    }
+
+    get isDead(): boolean {
+        return this.life <= 0;
+    }
+}
+
+
+===============================================================================
+FILE: ./src/engine/CollisionSystem.ts
+------------------------------------------------------------------------------
+META: 320 bytes | modified: 2026-04-03 17:39:39
+===============================================================================
+
+// src/engine/CollisionSystem.ts
+
+import { Vector2D } from './Vector2D';
+
+export class CollisionSystem {
+    static checkCircleCollision(
+        pos1: Vector2D, r1: number,
+        pos2: Vector2D, r2: number
+    ): boolean {
+        const distance = Vector2D.dist(pos1, pos2);
+        return distance < r1 + r2;
+    }
+}
+
+
+===============================================================================
+FILE: ./src/engine/Ship.ts
+------------------------------------------------------------------------------
+META: 829 bytes | modified: 2026-04-03 17:38:50
+===============================================================================
+
+// src/engine/Ship.ts
+
+import { Vector2D } from './Vector2D';
+import { CONFIG } from '../config';
+
+export class Ship {
+    public pos: Vector2D;
+    public vel: Vector2D;
+    public angle: number = -Math.PI / 2;
+    public radius: number = 15;
+    public isThrusting: boolean = false;
+
+    constructor() {
+        this.pos = new Vector2D(CONFIG.SCREEN_WIDTH / 2, CONFIG.SCREEN_HEIGHT / 2);
+        this.vel = new Vector2D(0, 0);
+    }
+
+    rotate(dir: number): void {
+        this.angle += dir * CONFIG.ROTATION_SPEED;
+    }
+
+    thrust(): void {
+        const force = Vector2D.fromAngle(this.angle, CONFIG.THRUST_POWER);
+        this.vel.add(force);
+    }
+
+    update(): void {
+        if (this.isThrusting) this.thrust();
+        this.pos.add(this.vel);
+        this.pos.wrap(CONFIG.SCREEN_WIDTH, CONFIG.SCREEN_HEIGHT);
+    }
+}
+
+
+===============================================================================
+FILE: ./src/engine/Vector2D.ts
+------------------------------------------------------------------------------
+META: 947 bytes | modified: 2026-04-03 17:35:45
+===============================================================================
+
+// src/engine/Vector2D.ts
+
+/**
+ * Basic 2D Vector math utility
+ */
+export class Vector2D {
+    constructor(public x: number = 0, public y: number = 0) { }
+
+    add(v: Vector2D): Vector2D {
+        this.x += v.x;
+        this.y += v.y;
+        return this;
+    }
+
+    mult(n: number): Vector2D {
+        this.x *= n;
+        this.y *= n;
+        return this;
+    }
+
+    copy(): Vector2D {
+        return new Vector2D(this.x, this.y);
+    }
+
+    wrap(width: number, height: number): void {
+        if (this.x < 0) this.x = width;
+        else if (this.x > width) this.x = 0;
+        if (this.y < 0) this.y = height;
+        else if (this.y > height) this.y = 0;
+    }
+
+    static fromAngle(angle: number, length: number): Vector2D {
+        return new Vector2D(Math.cos(angle) * length, Math.sin(angle) * length);
+    }
+
+    static dist(v1: Vector2D, v2: Vector2D): number {
+        return Math.sqrt((v1.x - v2.x) ** 2 + (v1.y - v2.y) ** 2);
+    }
+}
+
+
+===============================================================================
+FILE: ./src/input/Keyboard.ts
+------------------------------------------------------------------------------
+META: 377 bytes | modified: 2026-04-03 17:53:43
+===============================================================================
+
+// src/input/Keyborad.ts
+
+export class Keyboard {
+    private keys: Map<string, boolean> = new Map();
+
+    constructor() {
+        window.addEventListener('keydown', (e) => this.keys.set(e.code, true));
+        window.addEventListener('keyup', (e) => this.keys.set(e.code, false));
+    }
+
+    isDown(code: string): boolean {
+        return this.keys.get(code) || false;
+    }
+}
+
+
+===============================================================================
+FILE: ./src/main.ts
+------------------------------------------------------------------------------
+META: 5478 bytes | modified: 2026-04-03 18:00:07
+===============================================================================
+
+// src/main.ts
+
+import './style.css';
+import { CONFIG } from './config';
+import { Ship } from './engine/Ship';
+import { Asteroid, type AsteroidType } from './engine/Asteroid';
+import { Bullet } from './engine/Bullet';
+import { Keyboard } from './input/Keyboard';
+import { Renderer } from './display/Renderer';
+import { CollisionSystem } from './engine/CollisionSystem';
+import { Vector2D } from './engine/Vector2D';
+
+class Game {
+    private canvas: HTMLCanvasElement;
+    private renderer: Renderer;
+    private keyboard: Keyboard;
+    private ship: Ship | null = null;
+    private asteroids: Asteroid[] = [];
+    private bullets: Bullet[] = [];
+    private score: number = 0;
+    private lives: number = CONFIG.INITIAL_LIVES;
+    private isGameOver: boolean = false;
+    private level: number = 1;
+
+    constructor() {
+        this.canvas = document.getElementById('gameCanvas') as HTMLCanvasElement;
+        this.canvas.width = CONFIG.SCREEN_WIDTH;
+        this.canvas.height = CONFIG.SCREEN_HEIGHT;
+        this.renderer = new Renderer(this.canvas.getContext('2d')!);
+        this.keyboard = new Keyboard();
+        this.initLevel();
+        this.spawnShip();
+        this.gameLoop();
+    }
+
+    private initLevel(): void {
+        const count = 4 + this.level;
+        const center = new Vector2D(CONFIG.SCREEN_WIDTH / 2, CONFIG.SCREEN_HEIGHT / 2);
+
+        for (let i = 0; i < count; i++) {
+            const pos = new Vector2D(
+                Math.random() * CONFIG.SCREEN_WIDTH,
+                Math.random() * CONFIG.SCREEN_HEIGHT
+            );
+
+            // Sécurité pour ne pas spawner sur le vaisseau
+            if (Vector2D.dist(pos, center) < 100) {
+                i--;
+                continue;
+            }
+            this.asteroids.push(new Asteroid(pos, 'BIG'));
+        }
+    }
+
+    private spawnShip(): void {
+        const center = new Vector2D(CONFIG.SCREEN_WIDTH / 2, CONFIG.SCREEN_HEIGHT / 2);
+
+        for (const a of this.asteroids) {
+            if (CollisionSystem.checkCircleCollision(center, 15, a.pos, a.radius)) {
+                this.lives--;
+                if (this.lives <= 0) {
+                    this.isGameOver = true;
+                } else {
+                    setTimeout(() => this.spawnShip(), CONFIG.RESPAWN_DELAY);
+                }
+                return;
+            }
+        }
+        this.ship = new Ship();
+    }
+
+    private handleInput(): void {
+        if (!this.ship) return;
+        if (this.keyboard.isDown('ArrowLeft')) this.ship.rotate(-1);
+        if (this.keyboard.isDown('ArrowRight')) this.ship.rotate(1);
+        this.ship.isThrusting = this.keyboard.isDown('ArrowUp');
+
+        if (this.keyboard.isDown('Space') && this.bullets.length < 5) {
+            this.bullets.push(new Bullet(this.ship.pos, this.ship.angle));
+        }
+    }
+
+    private splitAsteroid(asteroid: Asteroid): void {
+        const config = CONFIG.ASTEROID_SIZES[asteroid.type];
+        if (config.nextType) {
+            for (let i = 0; i < config.fragments; i++) {
+                // Direction aléatoire pour les fragments
+                const deviance = new Vector2D(Math.random() - 0.5, Math.random() - 0.5).mult(2);
+                const newVel = asteroid.vel.copy().add(deviance);
+                this.asteroids.push(new Asteroid(asteroid.pos, config.nextType as AsteroidType, newVel));
+            }
+        }
+    }
+
+    private update(): void {
+        if (this.isGameOver) return;
+
+        this.handleInput();
+        if (this.ship) this.ship.update();
+
+        // Mise à jour et nettoyage des projectiles
+        this.bullets.forEach(b => b.update());
+        this.bullets = this.bullets.filter(b => !b.isDead);
+
+        this.asteroids.forEach(a => a.update());
+
+        // Gestion des collisions avec boucles inversées pour éviter les sauts d'index
+        for (let i = this.asteroids.length - 1; i >= 0; i--) {
+            const a = this.asteroids[i];
+
+            // Collision Vaisseau vs Astéroïde
+            if (this.ship && CollisionSystem.checkCircleCollision(this.ship.pos, this.ship.radius, a.pos, a.radius)) {
+                this.ship = null;
+                this.lives--;
+                if (this.lives <= 0) {
+                    this.isGameOver = true;
+                } else {
+                    setTimeout(() => this.spawnShip(), CONFIG.RESPAWN_DELAY);
+                }
+            }
+
+            // Collision Projectile vs Astéroïde
+            for (let j = this.bullets.length - 1; j >= 0; j--) {
+                const b = this.bullets[j];
+                if (CollisionSystem.checkCircleCollision(b.pos, b.radius, a.pos, a.radius)) {
+                    this.bullets.splice(j, 1);
+                    this.splitAsteroid(a);
+                    this.asteroids.splice(i, 1);
+                    this.score += 10;
+                    break; // L'astéroïde est détruit, on passe au suivant
+                }
+            }
+        }
+
+        if (this.asteroids.length === 0 && !this.isGameOver) {
+            this.level++;
+            this.initLevel();
+        }
+    }
+
+    private gameLoop(): void {
+        this.update();
+        this.renderer.clear();
+
+        if (this.ship) this.renderer.drawShip(this.ship);
+        this.asteroids.forEach(a => this.renderer.drawAsteroid(a));
+        this.bullets.forEach(b => this.renderer.drawBullet(b));
+        this.renderer.drawHUD(this.score, this.lives, this.isGameOver);
+
+        requestAnimationFrame(() => this.gameLoop());
+    }
+}
+
+new Game();
+
+
+===============================================================================
+FILE: ./src/style.css
+------------------------------------------------------------------------------
+META: 402 bytes | modified: 2026-04-03 17:44:36
+===============================================================================
+
+/* src/style.css */
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    border: none;
+    outline: none;
+}
+
+html,
+body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background-color: #000;
+}
+
+canvas {
+    display: block;
+    width: 100vw;
+    height: 100vh;
+    background-color: #000;
+    /* Maintient la netteté du rendu vectoriel */
+    image-rendering: pixelated;
+}
+
+
+===============================================================================
+FILE: ./tsconfig.json
+------------------------------------------------------------------------------
+META: 637 bytes | modified: 2026-04-03 17:24:58
+===============================================================================
+
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    "useDefineForClassFields": true,
+    "module": "ESNext",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": ["vite/client"],
+    "skipLibCheck": true,
+
+    /* Bundler mode */
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "moduleDetection": "force",
+    "noEmit": true,
+
+    /* Linting */
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "erasableSyntaxOnly": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUncheckedSideEffectImports": true
+  },
+  "include": ["src"]
+}
+
+
+
+================================================================================
+END OF REVIEW BUNDLE
